@@ -16,7 +16,7 @@ function Speaker({ text }: { text: string }) {
     utterance.rate = 0.78;
     window.speechSynthesis.speak(utterance);
   };
-  return <button className="speaker" onClick={speak} aria-label={`朗读 ${text}`}>↗</button>;
+  return <button className="speaker" onClick={speak} aria-label={`朗读 ${text}`}>🔊</button>;
 }
 
 function ChoiceButtons({ onKnow, onUnknown }: { onKnow: () => void; onUnknown: () => void }) {
@@ -137,7 +137,7 @@ function SummaryTrainer({ onSwitch }: { onSwitch: () => void }) {
         <div className="eyebrow teal"><span>QUICK REVIEW</span><b>#{String(index + 1).padStart(3, "0")}</b></div>
         <div className="word-wrap"><h1>{word.word}</h1><Speaker text={word.word} /></div>
         <p className="prompt">认识就直接进入下一个；不认识则展开词义。</p>
-        {showMeaning && <div className="meaning-panel compact"><strong>{word.meaning}</strong></div>}
+        {showMeaning && <div className="meaning-panel compact"><span>{word.ipa}</span><strong>{word.meaning}</strong></div>}
         {!showMeaning ? (
           <ChoiceButtons onKnow={next} onUnknown={() => { setWrong((items) => items.includes(word.word) ? items : [...items, word.word]); setShowMeaning(true); }} />
         ) : <button className="btn primary wide teal-button" onClick={next}>记住了，下一个 <span>→</span></button>}
