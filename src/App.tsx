@@ -1,10 +1,16 @@
-"use client";
-
 import { useMemo, useState } from "react";
 import { coreWords, summaryWords } from "./vocabulary";
 
 type Mode = "core" | "summary";
 type CoreStage = "question" | "meaning" | "brief" | "detail" | "done";
+type WrongCard = {
+  id: string;
+  word: string;
+  ipa?: string;
+  meaning: string;
+  relation?: string;
+  substitution?: string;
+};
 
 const labels = { core: "考点词训练", summary: "488 汇总词" } as const;
 
@@ -38,12 +44,93 @@ function Progress({ current, total, color = "#ed765e" }: { current: number; tota
   );
 }
 
+function WrongReview({ title, items, onClose, color = "#ed765e" }: { title: string; items: WrongCard[]; onClose: () => void; color?: string }) {
+  const [index, setIndex] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const item = items[index];
+
+  const restart = () => {
+    setIndex(0);
+    setRevealed(false);
+  };
+  const next = () => {
+    setIndex((value) => value + 1);
+    setRevealed(false);
+  };
+
+  if (index >= items.length) return (
+    <section className="study-card result-card">
+      <div className="result-mark">✓</div>
+      <h1>错词背诵完成</h1>
+      <p>本次复习了 <b className="coral">{items.length}</b> 个不认识的词。</p>
+      <div className="choice-row">
+        <button className="btn secondary" onClick={restart}>再背一遍</button>
+        <button className="btn primary" onClick={onClose}>返回原训练</button>
+      </div>
+    </section>
+  );
+
+  return (
+    <>
+      <Progress current={index} total={items.length} color={color} />
+      <section className="study-card wrong-review-card">
+        <div className="detail-head"><span>{title} · 错词背诵</span><b>{index + 1} / {items.length}</b></div>
+        <div className="word-wrap"><h1>{item.word}</h1><Speaker text={item.word} /></div>
+        {!revealed ? (
+          <>
+            <p className="prompt">先回忆这个词的意思，再查看答案。</p>
+            <button className="btn primary wide" onClick={() => setRevealed(true)}>查看答案 <span>→</span></button>
+          </>
+        ) : (
+          <>
+            {item.relation && <p className="prompt review-relation">{item.relation}</p>}
+            <div className="meaning-panel compact">
+              {item.ipa && <span>{item.ipa}</span>}
+              <strong>{item.meaning}</strong>
+            </div>
+            {item.substitution && <div className="review-substitution"><strong>{item.substitution}</strong></div>}
+            <button className="btn primary wide" onClick={next}>{index + 1 === items.length ? "完成错词背诵" : "记住了，下一个"} <span>→</span></button>
+          </>
+        )}
+        <button className="review-exit" onClick={onClose}>退出错词背诵</button>
+      </section>
+    </>
+  );
+}
+
+function getCoreWrongCards(keys: string[]): WrongCard[] {
+  return keys.flatMap<WrongCard>((key) => {
+    const separator = key.indexOf(":");
+    if (separator < 0) {
+      const word = coreWords.find((item) => item.word === key);
+      return word ? [{ id: key, word: word.word, ipa: word.ipa, meaning: word.meaning }] : [];
+    }
+    const coreWord = coreWords.find((item) => item.word === key.slice(0, separator));
+    const synonym = coreWord?.synonyms.find((item) => item.word === key.slice(separator + 1));
+    return coreWord && synonym ? [{
+      id: key,
+      word: synonym.word,
+      meaning: synonym.commonMeaning,
+      relation: `它和 ${coreWord.word} 在真题中形成同义替换`,
+      substitution: synonym.meaning,
+    }] : [];
+  });
+}
+
+function getSummaryWrongCards(keys: string[]): WrongCard[] {
+  return keys.flatMap<WrongCard>((key) => {
+    const word = summaryWords.find((item) => item.word === key);
+    return word ? [{ id: key, word: word.word, ipa: word.ipa, meaning: word.meaning }] : [];
+  });
+}
+
 function CoreTrainer({ onSwitch }: { onSwitch: () => void }) {
   const [index, setIndex] = useState(0);
   const [stage, setStage] = useState<CoreStage>("question");
   const [synIndex, setSynIndex] = useState(0);
   const [showSynMeaning, setShowSynMeaning] = useState(false);
   const [wrong, setWrong] = useState<string[]>([]);
+  const [reviewing, setReviewing] = useState(false);
   const word = coreWords[index];
   const synonym = word?.synonyms[synIndex];
 
@@ -68,8 +155,10 @@ function CoreTrainer({ onSwitch }: { onSwitch: () => void }) {
     } else nextWord();
   };
 
+  if (reviewing) return <WrongReview title="考点词训练" items={getCoreWrongCards(wrong)} onClose={() => setReviewing(false)} />;
+
   if (stage === "done") return (
-    <ResultCard title="第一部分完成" total={coreWords.length} wrong={wrong.length} onReset={() => { setIndex(0); setStage("question"); setWrong([]); }} onNext={onSwitch} />
+    <ResultCard title="第一部分完成" total={coreWords.length} wrong={wrong.length} onReview={() => setReviewing(true)} onReset={() => { setIndex(0); setStage("question"); setWrong([]); }} onNext={onSwitch} />
   );
 
   return (
@@ -109,13 +198,21 @@ function CoreTrainer({ onSwitch }: { onSwitch: () => void }) {
             <div className="detail-head"><span>命题方式词</span><b>{synIndex + 1} / {word.synonyms.length}</b></div>
             <div className="word-wrap synonym"><h1>{synonym.word}</h1><Speaker text={synonym.word} /></div>
             <p className="prompt">它和 <b>{word.word}</b> 在真题中形成同义替换</p>
-            {showSynMeaning && <div className="meaning-panel compact"><strong>{synonym.meaning}</strong></div>}
+            {showSynMeaning && (
+              <div className="synonym-meaning-stack">
+                <div className="common-meaning-panel">
+                  <span>常用词义</span>
+                  <strong>{synonym.commonMeaning}</strong>
+                </div>
+                <div className="meaning-panel compact"><strong>{synonym.meaning}</strong></div>
+              </div>
+            )}
             <ChoiceButtons onKnow={() => answerSynonym(true)} onUnknown={() => answerSynonym(false)} />
             {showSynMeaning && <button className="text-next" onClick={() => answerSynonym(false)}>记住了，下一个 <span>→</span></button>}
           </>
         )}
       </section>
-      <Stats wrong={wrong.length} learned={index} />
+      <Stats wrong={wrong.length} learned={index} onReview={() => setReviewing(true)} />
     </>
   );
 }
@@ -124,11 +221,14 @@ function SummaryTrainer({ onSwitch }: { onSwitch: () => void }) {
   const [index, setIndex] = useState(0);
   const [showMeaning, setShowMeaning] = useState(false);
   const [wrong, setWrong] = useState<string[]>([]);
+  const [reviewing, setReviewing] = useState(false);
   const word = summaryWords[index];
   const done = index >= summaryWords.length;
   const next = () => { setIndex((value) => value + 1); setShowMeaning(false); };
 
-  if (done) return <ResultCard title="488 词汇总完成" total={summaryWords.length} wrong={wrong.length} onReset={() => { setIndex(0); setWrong([]); }} onNext={onSwitch} />;
+  if (reviewing) return <WrongReview title="488 汇总词" items={getSummaryWrongCards(wrong)} onClose={() => setReviewing(false)} color="#2aa89b" />;
+
+  if (done) return <ResultCard title="488 词汇总完成" total={summaryWords.length} wrong={wrong.length} onReview={() => setReviewing(true)} onReset={() => { setIndex(0); setWrong([]); }} onNext={onSwitch} />;
 
   return (
     <>
@@ -142,26 +242,27 @@ function SummaryTrainer({ onSwitch }: { onSwitch: () => void }) {
           <ChoiceButtons onKnow={next} onUnknown={() => { setWrong((items) => items.includes(word.word) ? items : [...items, word.word]); setShowMeaning(true); }} />
         ) : <button className="btn primary wide teal-button" onClick={next}>记住了，下一个 <span>→</span></button>}
       </section>
-      <Stats wrong={wrong.length} learned={index} />
+      <Stats wrong={wrong.length} learned={index} onReview={() => setReviewing(true)} />
     </>
   );
 }
 
-function Stats({ wrong, learned }: { wrong: number; learned: number }) {
+function Stats({ wrong, learned, onReview }: { wrong: number; learned: number; onReview: () => void }) {
   return (
     <div className="stats-row">
       <div><span>已完成</span><strong>{learned}</strong></div>
-      <div><span>本次不认识</span><strong className="coral">{wrong}</strong></div>
+      <button className="wrong-stat" onClick={onReview} disabled={!wrong} aria-label={`背诵本次不认识的 ${wrong} 个词`}><span>本次不认识<small>{wrong ? "点击背错词" : "暂无错词"}</small></span><strong className="coral">{wrong}</strong></button>
       <div><span>正确率</span><strong>{learned ? Math.max(0, Math.round((1 - wrong / learned) * 100)) : 100}%</strong></div>
     </div>
   );
 }
 
-function ResultCard({ title, total, wrong, onReset, onNext }: { title: string; total: number; wrong: number; onReset: () => void; onNext: () => void }) {
+function ResultCard({ title, total, wrong, onReset, onNext, onReview }: { title: string; total: number; wrong: number; onReset: () => void; onNext: () => void; onReview: () => void }) {
   return (
     <section className="study-card result-card">
       <div className="result-mark">✓</div><h1>{title}</h1>
-      <p>本次完成 <b>{total}</b> 个词，不认识 <b className="coral">{wrong}</b> 个。</p>
+      <p>本次完成 <b>{total}</b> 个词。</p>
+      <button className="result-wrong-link" onClick={onReview} disabled={!wrong}>本次不认识 <b>{wrong}</b> 个<span>{wrong ? "点击进入错词背诵 →" : "本次没有错词"}</span></button>
       <div className="choice-row"><button className="btn secondary" onClick={onReset}>重新开始</button><button className="btn primary" onClick={onNext}>切换词库</button></div>
     </section>
   );
