@@ -1,0 +1,1 @@
+![Pasted image 20260803110318.png](/listening/images/image-01.png)
